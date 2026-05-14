@@ -1,31 +1,117 @@
-# 微信公众号文章批量下载工具
+# wechat_downloader
 
-Python 复刻版，界面还原截图，功能完整。
+一个面向桌面工作流的微信公众号批量下载器工程。
 
----
+当前版本保留了分层架构和状态机主干，同时吸收了更实用的成品交互，重点覆盖这些主线：
 
-## 功能
-
-| 功能 | 说明 |
-|------|------|
-| 单篇下载 | 粘贴任意微信文章链接，一键下载 |
-| 批量下载 | 通过公众号主页链接批量获取历史文章 |
-| 多格式导出 | HTML / WORD(.docx) / PDF / Markdown / MHTML |
-| 图片下载 | 自动下载文章内所有图片并本地化 |
-| 剪切板监听 | 复制微信链接自动填入 |
-| 暗黑模式 | 一键切换 |
-| 自定义时间范围 | 全部/当天/一月/一年/自定义区间 |
+1. 文章链接 -> 解析公众号标识
+2. 进入等待上下文状态
+3. 接收并校验上下文 payload
+4. 批量任务调度
+5. 文章导出
+6. 任务历史记录
+7. GUI 配置持久化
 
 ---
 
-## 安装依赖
+## 当前能力
+
+### 已完成
+- PySide6 桌面 GUI
+- 状态机驱动流程
+- `AccountResolver` 接口与 `StubAccountResolver`
+- `PublicArticleAccountResolver` 公开页面解析占位
+- `ContextManager` 与本地 session 持久化
+- `TaskRunner` 后台批量任务
+- `StubHistoryFetcher`
+- `StubArticleDownloader`
+- `GenericPublicArticleDownloader`
+- HTML / Markdown / TXT 导出
+- 可选 DOCX / PDF 导出
+- 公开图片本地化开关
+- 深色模式
+- 剪贴板监听
+- 最近任务面板
+- 任务详情查看
+- 打开导出目录
+- 配置持久化
+- pytest 基础测试
+- URL 批量导入（TXT/CSV）
+- `ArticleStore` 去重记录
+
+### 当前仍是占位 / 安全骨架
+- 真实上下文来源未接入
+- 真实公众号目录翻页未接入
+- 真实私有页面解析未接入
+- 多账号会话管理未接入
+- DOCX / PDF 依赖未安装时会自动跳过
+
+---
+
+## 目录结构
+
+```text
+wechat_downloader/
+├─ requirements.txt
+├─ pyproject.toml
+├─ README.md
+├─ wechat_downloader/
+│  ├─ __init__.py
+│  ├─ app.py
+│  ├─ models/
+│  │  ├─ __init__.py
+│  │  ├─ enums.py
+│  │  ├─ account.py
+│  │  ├─ context.py
+│  │  ├─ article.py
+│  │  └─ task.py
+│  ├─ core/
+│  │  ├─ __init__.py
+│  │  ├─ account_resolver.py
+│  │  ├─ context_manager.py
+│  │  ├─ history_fetcher.py
+│  │  ├─ downloader.py
+│  │  ├─ exporters.py
+│  │  ├─ task_runner.py
+│  │  └─ url_batch_loader.py
+│  ├─ gui/
+│  │  ├─ __init__.py
+│  │  ├─ state_controller.py
+│  │  └─ event_bus.py
+│  ├─ services/
+│  │  └─ mitm/
+│  │     ├─ __init__.py
+│  │     ├─ addon.py
+│  │     └─ proxy_runner.py
+│  └─ storage/
+│     ├─ __init__.py
+│     ├─ config_store.py
+│     ├─ session_store.py
+│     ├─ task_store.py
+│     └─ article_store.py
+└─ tests/
+   ├─ test_state_controller.py
+   ├─ test_context_manager.py
+   ├─ test_task_runner.py
+   ├─ test_exporters.py
+   ├─ test_task_store.py
+   ├─ test_app_config_store.py
+   ├─ test_task_detail_flow.py
+   ├─ test_public_downloader.py
+   ├─ test_url_batch_loader.py
+   └─ test_article_store.py
+```
+
+---
+
+## 安装
+
+建议使用 Python 3.12。
 
 ```bash
-pip install PyQt5 requests beautifulsoup4 python-docx html2text lxml Pillow
-# PDF 导出（可选，任选其一）
-pip install weasyprint
-# 或
-pip install pdfkit  # 需要额外安装 wkhtmltopdf
+python -m venv .venv
+source .venv/bin/activate   # Windows 请改用 .venv\Scripts\activate
+pip install -r requirements.txt
 ```
 
 ---
@@ -33,72 +119,59 @@ pip install pdfkit  # 需要额外安装 wkhtmltopdf
 ## 运行
 
 ```bash
+python -m wechat_downloader.app
+```
+
+如果你要启用 DOCX / PDF 导出，建议额外安装：
+
+```bash
+pip install python-docx weasyprint
+# 或安装 pdfkit + wkhtmltopdf
+```
+
+---
+
+## 测试
+
+```bash
 cd wechat_downloader
-python main.py
+pytest -q
 ```
 
 ---
 
-## 单篇文章下载
+## 当前推荐的开发节奏
 
-1. 在微信中打开文章
-2. 点击右上角 `...` → **复制链接**
-3. 粘贴到输入框
-4. 点击 **文章下载**
+### 第一阶段
+先用：
+- `StubAccountResolver`
+- 手动注入 payload
+- `StubHistoryFetcher`
+- `StubArticleDownloader`
 
----
+把状态机、任务链和导出链完全跑通。
 
-## 批量下载（需要 Cookie）
+### 第二阶段
+替换为真实实现：
+- `PublicArticleAccountResolver`
+- `ContextManager` 的 payload 来源
+- `HistoryFetcher`
+- `ArticleDownloader`
 
-微信公众号历史文章列表接口需要登录态 Cookie。
-
-### 获取 Cookie 步骤
-
-1. 用 Chrome 登录 `https://mp.weixin.qq.com`（公众号后台）
-2. 按 F12 → Network → 找任意请求 → 复制 Cookie 头
-3. 在代码 `downloader.py` 中调用：
-
-```python
-batch_dl.set_cookies_from_string("your_cookie_string_here")
-```
-
-### 获取公众号 BIZ
-
-1. 在微信中打开目标公众号
-2. 点击右上角 `...` → **复制链接**
-3. 链接格式：`https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=MjM5...`
-4. 粘贴到输入框 → 点击 **1.获取公众号id**
-5. 再点击 **2.批量下载文章**
+### 第三阶段
+增强外围能力：
+- 图片本地化细化
+- DOCX / PDF 导出
+- 任务历史 UI
+- 多账号会话
+- 打包分发
 
 ---
 
-## 项目结构
+## 设计原则
 
-```
-wechat_downloader/
-├── main.py          # 启动入口
-├── main_window.py   # PyQt5 主窗口
-├── downloader.py    # 下载核心逻辑
-├── exporters.py     # 多格式导出
-└── README.md
-```
-
----
-
-## 导出格式说明
-
-| 格式 | 依赖 | 备注 |
-|------|------|------|
-| HTML | 无 | 含样式，可直接浏览器打开 |
-| WORD | python-docx | 含图片、标题层级 |
-| PDF  | weasyprint 或 reportlab | 优先 weasyprint |
-| MD   | html2text | 图片路径本地化 |
-| MHTML | 无 | 单文件，含内嵌图片 |
-
----
-
-## 注意事项
-
-- 本工具仅供学习研究，请遵守微信服务条款
-- 不要过快频繁请求，建议等待时间设置 ≥ 5 秒
-- 如遇访问限制，适当增加等待时间
+- GUI 不承载抓取细节
+- 上下文获取层必须独立
+- 批量任务必须可取消、可追踪
+- 配置和任务记录必须落地
+- 先跑通主干，再做格式和体验优化
